@@ -48,7 +48,7 @@
   label { display: block; font-weight: 600; margin: 14px 0 4px; }
   label:first-child { margin-top: 0; }
   .hint { color: var(--muted); font-weight: 400; font-size: .85rem; }
-  input {
+  input, select {
     width: 100%;
     padding: 10px 12px;
     font: inherit;
@@ -57,7 +57,7 @@
     border: 1px solid var(--line);
     border-radius: 8px;
   }
-  input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
   .result-main { font-size: 2rem; font-weight: 800; color: var(--accent); margin: 0; }
   .result-label { color: var(--muted); margin: 0 0 16px; }
   dl { margin: 0; }
@@ -83,6 +83,7 @@
     cursor: pointer;
   }
   button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  h2 { font-size: 1.25rem; margin: 40px 0 4px; font-weight: 800; }
   .note { color: var(--muted); font-size: .85rem; margin-top: 20px; }
 </style>
 </head>
@@ -102,6 +103,14 @@
       <label for="years">مدة التقسيط (سنوات)</label>
       <input id="years" type="number" inputmode="decimal" min="1" max="30" step="1" value="8">
 
+      <label for="freq">نظام السداد</label>
+      <select id="freq">
+        <option value="12" selected>شهري</option>
+        <option value="4">ربع سنوي</option>
+        <option value="2">نصف سنوي</option>
+        <option value="1">سنوي</option>
+      </select>
+
       <label for="rate">الفائدة السنوية (%) <span class="hint">اكتب 0 لو التقسيط من غير فوايد</span></label>
       <input id="rate" type="number" inputmode="decimal" min="0" step="0.1" value="0">
 
@@ -110,13 +119,49 @@
 
     <section class="panel" aria-live="polite" aria-label="النتيجة">
       <p class="result-main" id="monthly">—</p>
-      <p class="result-label">القسط الشهري</p>
+      <p class="result-label" id="periodLabel">القسط الشهري</p>
       <dl>
         <div class="row"><dt>المقدم</dt><dd id="downAmt">—</dd></div>
         <div class="row"><dt>المتبقي بعد المقدم</dt><dd id="remaining">—</dd></div>
+        <div class="row"><dt>إجمالي الأقساط السنوية</dt><dd id="yearly">—</dd></div>
         <div class="row"><dt>عدد الأقساط</dt><dd id="count">—</dd></div>
         <div class="row"><dt>إجمالي الفوايد</dt><dd id="interest">—</dd></div>
         <div class="row"><dt>إجمالي المدفوع</dt><dd id="total">—</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <h2>كام أقدر أشتري؟</h2>
+  <p class="sub">اكتب المقدم والقسط اللي تقدر عليه، وشوف أعلى سعر وحدة مناسب لك.</p>
+
+  <div class="grid">
+    <section class="panel" aria-label="مدخلات القدرة الشرائية">
+      <label for="bdown">المقدم المتاح (جنيه)</label>
+      <input id="bdown" type="number" inputmode="decimal" min="0" value="500000">
+
+      <label for="bmonthly">القسط الشهري اللي أقدر عليه (جنيه)</label>
+      <input id="bmonthly" type="number" inputmode="decimal" min="0" value="40000">
+
+      <label for="byearly">دفعة سنوية (جنيه) <span class="hint">اختياري، اكتب 0 لو مفيش</span></label>
+      <input id="byearly" type="number" inputmode="decimal" min="0" value="0">
+
+      <label for="byears">مدة التقسيط (سنوات)</label>
+      <input id="byears" type="number" inputmode="decimal" min="1" max="30" step="1" value="8">
+
+      <label for="brate">الفائدة السنوية (%) <span class="hint">اكتب 0 لو التقسيط من غير فوايد</span></label>
+      <input id="brate" type="number" inputmode="decimal" min="0" step="0.1" value="0">
+
+      <button type="button" id="copy2">انسخ النتيجة للواتساب</button>
+    </section>
+
+    <section class="panel" aria-live="polite" aria-label="نتيجة القدرة الشرائية">
+      <p class="result-main" id="bprice">—</p>
+      <p class="result-label">أعلى سعر وحدة تقدر عليه</p>
+      <dl>
+        <div class="row"><dt>المقدم</dt><dd id="bdownOut">—</dd></div>
+        <div class="row"><dt>من الأقساط الشهرية</dt><dd id="bpvm">—</dd></div>
+        <div class="row"><dt>من الدفعات السنوية</dt><dd id="bpvy">—</dd></div>
+        <div class="row"><dt>إجمالي اللي هتدفعه</dt><dd id="bpaid">—</dd></div>
       </dl>
     </section>
   </div>
@@ -134,24 +179,29 @@
     const downPct = Math.min(Math.max(parseFloat($("down").value) || 0, 0), 100);
     const years = parseFloat($("years").value) || 0;
     const rate = parseFloat($("rate").value) || 0;
+    const p = parseInt($("freq").value, 10) || 12;
+    const periodName = { 12: "القسط الشهري", 4: "القسط الربع سنوي", 2: "القسط النصف سنوي", 1: "القسط السنوي" }[p];
 
     const downAmt = price * downPct / 100;
     const remaining = price - downAmt;
-    const n = Math.round(years * 12);
+    const n = Math.round(years * p);
 
     if (price <= 0 || n <= 0) {
-      ["monthly", "downAmt", "remaining", "count", "interest", "total"].forEach((id) => ($(id).textContent = "—"));
+      ["monthly", "yearly", "downAmt", "remaining", "count", "interest", "total"].forEach((id) => ($(id).textContent = "—"));
       lastText = "";
       return;
     }
 
-    const r = rate / 100 / 12;
+    const r = rate / 100 / p;
     const monthly = r === 0 ? remaining / n : (remaining * r) / (1 - Math.pow(1 + r, -n));
     const paidInstallments = monthly * n;
     const interest = paidInstallments - remaining;
     const total = downAmt + paidInstallments;
+    const yearly = monthly * p;
 
+    $("periodLabel").textContent = periodName;
     $("monthly").textContent = fmt(monthly);
+    $("yearly").textContent = fmt(yearly);
     $("downAmt").textContent = fmt(downAmt);
     $("remaining").textContent = fmt(remaining);
     $("count").textContent = n + " قسط";
@@ -161,11 +211,12 @@
     lastText =
       "سعر الوحدة: " + fmt(price) + "\n" +
       "المقدم (" + downPct + "%): " + fmt(downAmt) + "\n" +
-      "القسط الشهري: " + fmt(monthly) + " لمدة " + years + " سنوات (" + n + " قسط)\n" +
+      periodName + ": " + fmt(monthly) + " لمدة " + years + " سنوات (" + n + " قسط)\n" +
+      "إجمالي الأقساط السنوية: " + fmt(yearly) + "\n" +
       "إجمالي المدفوع: " + fmt(total);
   }
 
-  ["price", "down", "years", "rate"].forEach((id) => $(id).addEventListener("input", calculate));
+  ["price", "down", "years", "rate", "freq"].forEach((id) => $(id).addEventListener("input", calculate));
 
   $("copy").addEventListener("click", async () => {
     if (!lastText) return;
@@ -180,6 +231,63 @@
   });
 
   calculate();
+
+  // ---- كام أقدر أشتري؟ ----
+  let lastText2 = "";
+
+  function affordability() {
+    const down = Math.max(parseFloat($("bdown").value) || 0, 0);
+    const m = Math.max(parseFloat($("bmonthly").value) || 0, 0);
+    const y = Math.max(parseFloat($("byearly").value) || 0, 0);
+    const years = parseFloat($("byears").value) || 0;
+    const rate = Math.max(parseFloat($("brate").value) || 0, 0);
+
+    const n = Math.round(years * 12);
+    const ny = Math.floor(years);
+    const ids = ["bprice", "bdownOut", "bpvm", "bpvy", "bpaid"];
+
+    if (n <= 0 || (down + m + y) <= 0) {
+      ids.forEach((id) => ($(id).textContent = "—"));
+      lastText2 = "";
+      return;
+    }
+
+    const r = rate / 100 / 12;
+    const ra = Math.pow(1 + r, 12) - 1; // الفائدة السنوية الفعلية
+    const pvMonthly = r === 0 ? m * n : (m * (1 - Math.pow(1 + r, -n))) / r;
+    const pvYearly = ra === 0 ? y * ny : (y * (1 - Math.pow(1 + ra, -ny))) / ra;
+    const price = down + pvMonthly + pvYearly;
+    const paid = down + m * n + y * ny;
+
+    $("bprice").textContent = fmt(price);
+    $("bdownOut").textContent = fmt(down);
+    $("bpvm").textContent = fmt(pvMonthly);
+    $("bpvy").textContent = fmt(pvYearly);
+    $("bpaid").textContent = fmt(paid);
+
+    lastText2 =
+      "أعلى سعر وحدة مناسب: " + fmt(price) + "\n" +
+      "المقدم: " + fmt(down) + "\n" +
+      "القسط الشهري: " + fmt(m) + " لمدة " + years + " سنوات\n" +
+      (y > 0 ? "دفعة سنوية: " + fmt(y) + "\n" : "") +
+      "إجمالي المدفوع: " + fmt(paid);
+  }
+
+  ["bdown", "bmonthly", "byearly", "byears", "brate"].forEach((id) => $(id).addEventListener("input", affordability));
+
+  $("copy2").addEventListener("click", async () => {
+    if (!lastText2) return;
+    const btn = $("copy2");
+    try {
+      await navigator.clipboard.writeText(lastText2);
+      btn.textContent = "تم النسخ";
+    } catch (e) {
+      btn.textContent = "النسخ مش مدعوم في المتصفح ده";
+    }
+    setTimeout(() => (btn.textContent = "انسخ النتيجة للواتساب"), 1800);
+  });
+
+  affordability();
 </script>
 </body>
 </html>
