@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حاسبة أقساط العقارات</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #12263a;
+    --muted: #5b6b7a;
+    --line: #d9e0e6;
+    --bg: #f5f7f9;
+    --card: #ffffff;
+    --accent: #0b6e69;
+    --accent-ink: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #e8eef3;
+      --muted: #9fb0bf;
+      --line: #2a3b4c;
+      --bg: #0e1a26;
+      --card: #14232f;
+      --accent: #3fb8b0;
+      --accent-ink: #072322;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Cairo", "Segoe UI", Tahoma, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.7;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; font-weight: 800; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .grid { display: grid; gap: 20px; grid-template-columns: 1fr; }
+  @media (min-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+  }
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  label:first-child { margin-top: 0; }
+  .hint { color: var(--muted); font-weight: 400; font-size: .85rem; }
+  input {
+    width: 100%;
+    padding: 10px 12px;
+    font: inherit;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .result-main { font-size: 2rem; font-weight: 800; color: var(--accent); margin: 0; }
+  .result-label { color: var(--muted); margin: 0 0 16px; }
+  dl { margin: 0; }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-weight: 600; }
+  button {
+    margin-top: 16px;
+    width: 100%;
+    padding: 10px 14px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--accent-ink);
+    background: var(--accent);
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .note { color: var(--muted); font-size: .85rem; margin-top: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>حاسبة أقساط العقارات</h1>
+  <p class="sub">اكتب سعر الوحدة والمقدم ومدة التقسيط، وشوف القسط الشهري فورًا.</p>
+
+  <div class="grid">
+    <section class="panel" aria-label="المدخلات">
+      <label for="price">سعر الوحدة (جنيه)</label>
+      <input id="price" type="number" inputmode="decimal" min="0" value="5000000">
+
+      <label for="down">المقدم (%)</label>
+      <input id="down" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="10">
+
+      <label for="years">مدة التقسيط (سنوات)</label>
+      <input id="years" type="number" inputmode="decimal" min="1" max="30" step="1" value="8">
+
+      <label for="rate">الفائدة السنوية (%) <span class="hint">اكتب 0 لو التقسيط من غير فوايد</span></label>
+      <input id="rate" type="number" inputmode="decimal" min="0" step="0.1" value="0">
+
+      <button type="button" id="copy">انسخ النتيجة للواتساب</button>
+    </section>
+
+    <section class="panel" aria-live="polite" aria-label="النتيجة">
+      <p class="result-main" id="monthly">—</p>
+      <p class="result-label">القسط الشهري</p>
+      <dl>
+        <div class="row"><dt>المقدم</dt><dd id="downAmt">—</dd></div>
+        <div class="row"><dt>المتبقي بعد المقدم</dt><dd id="remaining">—</dd></div>
+        <div class="row"><dt>عدد الأقساط</dt><dd id="count">—</dd></div>
+        <div class="row"><dt>إجمالي الفوايد</dt><dd id="interest">—</dd></div>
+        <div class="row"><dt>إجمالي المدفوع</dt><dd id="total">—</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <p class="note">الأرقام تقديرية للمساعدة في الحساب فقط، ومش بديل عن جدول السداد الرسمي من المطور أو البنك.</p>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => Math.round(n).toLocaleString("en-US") + " ج.م";
+  let lastText = "";
+
+  function calculate() {
+    const price = parseFloat($("price").value) || 0;
+    const downPct = Math.min(Math.max(parseFloat($("down").value) || 0, 0), 100);
+    const years = parseFloat($("years").value) || 0;
+    const rate = parseFloat($("rate").value) || 0;
+
+    const downAmt = price * downPct / 100;
+    const remaining = price - downAmt;
+    const n = Math.round(years * 12);
+
+    if (price <= 0 || n <= 0) {
+      ["monthly", "downAmt", "remaining", "count", "interest", "total"].forEach((id) => ($(id).textContent = "—"));
+      lastText = "";
+      return;
+    }
+
+    const r = rate / 100 / 12;
+    const monthly = r === 0 ? remaining / n : (remaining * r) / (1 - Math.pow(1 + r, -n));
+    const paidInstallments = monthly * n;
+    const interest = paidInstallments - remaining;
+    const total = downAmt + paidInstallments;
+
+    $("monthly").textContent = fmt(monthly);
+    $("downAmt").textContent = fmt(downAmt);
+    $("remaining").textContent = fmt(remaining);
+    $("count").textContent = n + " قسط";
+    $("interest").textContent = fmt(interest);
+    $("total").textContent = fmt(total);
+
+    lastText =
+      "سعر الوحدة: " + fmt(price) + "\n" +
+      "المقدم (" + downPct + "%): " + fmt(downAmt) + "\n" +
+      "القسط الشهري: " + fmt(monthly) + " لمدة " + years + " سنوات (" + n + " قسط)\n" +
+      "إجمالي المدفوع: " + fmt(total);
+  }
+
+  ["price", "down", "years", "rate"].forEach((id) => $(id).addEventListener("input", calculate));
+
+  $("copy").addEventListener("click", async () => {
+    if (!lastText) return;
+    const btn = $("copy");
+    try {
+      await navigator.clipboard.writeText(lastText);
+      btn.textContent = "تم النسخ";
+    } catch (e) {
+      btn.textContent = "النسخ مش مدعوم في المتصفح ده";
+    }
+    setTimeout(() => (btn.textContent = "انسخ النتيجة للواتساب"), 1800);
+  });
+
+  calculate();
+</script>
+</body>
+</html>
